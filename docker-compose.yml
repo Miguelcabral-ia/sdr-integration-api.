@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sdr-integration-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sdr
+      POSTGRES_PASSWORD: sdr
+      POSTGRES_DB: sdr_integration
+    ports:
+      - "5432:5432"
+    volumes:
+      - sdr_integration_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sdr -d sdr_integration"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sdr_integration_pgdata:

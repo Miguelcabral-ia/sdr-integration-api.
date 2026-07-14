@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum IntegrationType {
+  CRM
+  ERP
+}
+
+/// Credenciais de um conector (Provider) configuradas por tenant.
+/// O par (tenantId, type, provider) identifica de forma única qual conector
+/// deve ser usado para atender uma requisição do agente SDR.
+model Integration {
+  id          String          @id @default(uuid())
+  tenantId    String
+  type        IntegrationType
+  /// Nome do provider, ex: "hubspot", "pipedrive", "omie", "bling"
+  provider    String
+  /// Credenciais criptografadas (AES-256-GCM) serializadas em JSON
+  credentials Json
+  active      Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@unique([tenantId, type, provider])
+  @@index([tenantId])
+}
+
+/// Guarda a resposta de uma requisição de criação (POST) identificada por um
+/// header `Idempotency-Key`. Se o agente SDR reenviar a mesma chave (ex: após
+/// um timeout, sem saber se a primeira tentativa foi concluída), a resposta
+/// original é devolvida em vez de criar um contato/negócio/pedido duplicado
+/// no sistema do cliente.
+model IdempotencyKey {
+  id           String   @id @default(uuid())
+  tenantId     String
+  key          String
+  statusCode   Int
+  responseBody Json
+  createdAt    DateTime @default(now())
+
+  @@unique([tenantId, key])
+}
+
+/// Chave de API usada pelo agente SDR (ou por quem consome a API) para se
+/// autenticar em nome de um tenant. Apenas o hash (SHA-256) é persistido;
+/// o valor em texto puro é mostrado uma única vez, no momento da criação.
+model ApiKey {
+  id         String    @id @default(uuid())
+  tenantId   String
+  name       String
+  hashedKey  String    @unique
+  /// Prefixo não sensível do token, exibido nas listagens para identificação (ex: "sdr_live_ab12")
+  prefix     String
+  /// Permissões concedidas a esta chave (ex: "crm:read", "erp:write"). Vazio = nenhum acesso.
+  scopes     String[]  @default([])
+  /// Depois desta data a chave para de funcionar mesmo sem revogação explícita.
+  expiresAt  DateTime?
+  /// Quando setado e no passado, a chave está revogada. Setado no futuro = revogação
+  /// agendada (usado na rotação, para dar uma janela de graça à chave antiga).
+  revokedAt  DateTime?
+  /// Id da chave nova que substituiu esta, quando ela foi rotacionada.
+  rotatedToId String?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId])
+}
